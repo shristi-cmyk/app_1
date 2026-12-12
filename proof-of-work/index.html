@@ -241,12 +241,30 @@ const uid=()=>Math.random().toString(36).slice(2,10);
 const TODAY=dk();
 let S={name:'',target:5,cats:['Outreach','Partner call','Integration','Co-marketing','Enablement','Analysis'],hook:'',theme:'dark',tasks:[]};
 let readonly=false,view='me',selDay=TODAY;
+const DEMO=/[?&]demo(=|&|$)/.test(location.search);
 
+function genDemo(){
+  let r=11;const rnd=()=>(r=(r*9301+49297)%233280)/233280,pick=a=>a[Math.floor(rnd()*a.length)];
+  const PA=['Lumen CRM','Orbit Payments','Cobalt HR','Nimbus Chat','Harbor Analytics','Pixel Forms','Atlas Helpdesk','Quill Docs'];
+  const TT={'Outreach':['Sequenced outreach to {p} decision makers','Follow-up thread with {p} partnerships lead'],'Partner call':['Intro call with {p}','Scoping call with {p} product team'],'Integration':['{p} integration scoped with their engineers','{p} listing page drafted and approved'],'Co-marketing':['Joint webinar plan agreed with {p}','Co-authored blog with {p} published'],'Enablement':['Partner enablement deck sent to {p}'],'Analysis':['Referral funnel review for {p}']};
+  const cats=Object.keys(TT),tasks=[],hours={};
+  for(let i=41;i>=0;i--){const k=addDays(TODAY,-i),wd=new Date(k+'T12:00:00').getDay();if(wd===0||wd===6||rnd()<.07)continue;
+    hours[k]=[7.5,8,8,8.5,9][Math.floor(rnd()*5)];
+    const n=rnd()<.25?1:rnd()<.5?2:3;
+    for(let j=0;j<n;j++){const c=pick(cats),p=pick(PA),exp=1+Math.floor(rnd()*3),q=rnd(),tier=Math.max(0,Math.min(3,exp+(q<.2?-1:q>.85?1:0)));
+      const done=!(i===0)||rnd()<.5;
+      tasks.push({id:'demo-'+k+j,partner:p,title:pick(TT[c]).replace('{p}',p),cat:c,exp,date:k,created:new Date(k+'T12:00:00').getTime()+j,done,tier:done?tier:0,
+        impact:done&&tier===3?6+Math.floor(rnd()*42):0,spent:0,slips:rnd()<.06?1:0,proof:done&&tier>=2?'Sample proof: https://example.com/notes/'+(100+Math.floor(rnd()*800)):''})}}
+  return {tasks,hours};
+}
 function load(){
+  if(DEMO){const d=genDemo();S=Object.assign(S,{name:'Sample partnerships manager',tasks:d.tasks,hours:d.hours});
+    P={generatedAt:new Date().toISOString(),pipeline:{total:64,byStage:{'First mail sent':31,'In discussion':18,'Live':7,'Replied':5,'(blank)':3},byStatus:{Won:7,Lost:4,'No response':9,'(blank)':44},partners:[{name:'Lumen CRM',stage:'Live',last:''},{name:'Orbit Payments',stage:'Live',last:''},{name:'Cobalt HR',stage:'In discussion',last:''},{name:'Nimbus Chat',stage:'In discussion',last:''},{name:'Harbor Analytics',stage:'Replied',last:''},{name:'Pixel Forms',stage:'Replied',last:''}]},
+      outreach:{orgs:72,emailsSent:188,linkedinConnects:26,replied:11,meetings:6,mouSent:2,mouSigned:1,engaged:[{name:'Atlas Helpdesk',stage:'Meeting booked',last:''},{name:'Quill Docs',stage:'Replied',last:''}]}};return}
   if(location.hash.startsWith('#share=')){try{S=JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(7)))));readonly=true;view='pulse';return}catch(e){}}
   try{const r=localStorage.getItem(KEY);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
 }
-function save(){if(readonly)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function save(){if(readonly||DEMO)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 /* ---------- measurement: value = what changed. Never a count of tasks. ---------- */
 const valueOf=t=>t.done?(t.tier||0):0;
@@ -396,8 +414,8 @@ function renderPipeline(){
   const eng=[...(pl.partners||[]).filter(x=>/replied|discussion|live/i.test(x.stage)).map(x=>({name:x.name,stage:x.stage,last:x.last})),...(o.engaged||[])].slice(0,10);
   $('#pipeEng').innerHTML=eng.length?eng.map(x=>`<div class="pb"><b>${esc(x.name)}</b><span>${esc(x.stage||'')}</span><span style="color:var(--mute)">${esc(x.last||'')}</span></div>`).join(''):'<div class="empty">Nothing yet.</div>';
 }
-fetch('log.json?'+Date.now()).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.bets){LOG=j.bets;LOGH=j.hours||{};render()}},()=>{});
-fetch('pipeline.json?'+Date.now()).then(r=>r.ok?r.json():null).then(j=>{P=j;renderPipeline()},()=>{});
+if(!DEMO)fetch('log.json?'+Date.now()).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.bets){LOG=j.bets;LOGH=j.hours||{};render()}},()=>{});
+if(!DEMO)fetch('pipeline.json?'+Date.now()).then(r=>r.ok?r.json():null).then(j=>{P=j;renderPipeline()},()=>{});
 
 function render(){
   document.documentElement.dataset.theme=S.theme;
@@ -405,6 +423,7 @@ function render(){
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
   $('#plist').innerHTML=[...new Set([...allTasks().map(t=>t.partner),...((P&&P.pipeline&&P.pipeline.partners)||[]).map(p=>p.name)].filter(Boolean))].map(p=>`<option value="${esc(p)}">`).join('');
   $('#fCat').innerHTML=S.cats.map(c=>`<option>${esc(c)}</option>`).join('');
+  if(DEMO){$('#banner').classList.remove('hide');$('#banner').textContent='🧪 DEMO MODE · sample data for presenting. Every name and number here is fictional. Your real data is at the plain link, without ?demo.'}
   if(readonly){['#tabs','#share','#cfg','#digest'].forEach(i=>$(i).classList.add('hide'));
     $('#banner').classList.remove('hide');$('#banner').textContent=`👀 Read-only snapshot${S.name?' of '+S.name:''}${S.snap?' · taken '+S.snap:''}. Every number is computed from logged bets and their proof.`;
     $('#me').classList.add('hide');$('#pulse').classList.remove('hide')}
